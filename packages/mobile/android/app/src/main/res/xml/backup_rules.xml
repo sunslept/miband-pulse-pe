@@ -2,5 +2,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="miband_pulse_secure_v1.xml" />
     <exclude domain="sharedpref" path="cap_sec.xml" />
+    <!-- SQLCipher passphrase is stored in this Keystore-backed preference file. -->
+    <exclude domain="sharedpref" path="sqlite_encrypted_shared_prefs.xml" />
     <exclude domain="database" path="." />
 </full-backup-content>
