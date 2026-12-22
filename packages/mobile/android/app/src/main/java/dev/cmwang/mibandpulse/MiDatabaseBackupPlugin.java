@@ -1,5 +1,9 @@
 package dev.cmwang.mibandpulse;
 
+import android.content.Context;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -11,17 +15,27 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
+import java.security.KeyStore;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * Crash-recovery backup for the one-time plaintext-to-SQLCipher database conversion.
+ * Crash-recovery backup for the one-time plaintext-to-SQLCipher conversion.
  *
- * The snapshot lives under noBackupFilesDir: it is private to this app and excluded
- * from Android cloud backup/device transfer. It is retained until JS verifies that
- * the encrypted database opens and passes integrity/schema/data-count checks.
+ * Snapshot files are AES-256-GCM encrypted with a separate Android Keystore key.
+ * The encrypted snapshot lives under noBackupFilesDir and is excluded from Android
+ * cloud backup/device transfer. It is retained until JS verifies the SQLCipher DB.
  */
 @CapacitorPlugin(name = "MiDatabaseBackup")
 public class MiDatabaseBackupPlugin extends Plugin {
+    private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
+    private static final String KEY_ALIAS = "miband_pulse_migration_backup_aes256_gcm_v1";
+    private static final String TRANSFORMATION = "AES/GCM/NoPadding";
+    private static final int GCM_TAG_BITS = 128;
+    private static final int GCM_IV_LEN = 12;
     private static final String DATABASE_FILE_NAME = "miband_pulseSQLite.db";
     private static final String BACKUP_DIR_NAME = "miband-pulse-sqlite-migration";
     private static final String STAGING_DIR_NAME = "miband-pulse-sqlite-migration.tmp";
@@ -39,21 +53,112 @@ public class MiDatabaseBackupPlugin extends Plugin {
     private boolean isCompleteBackup() {
         File dir = getBackupDir();
         return new File(dir, COMPLETE_MARKER).isFile() &&
-            new File(dir, "database").isFile();
+            new File(dir, backupFileName("")).isFile();
     }
 
-    private static void copyFile(File source, File destination) throws IOException {
+    private static String backupFileName(String suffix) {
+        return "database" + suffix + ".enc";
+    }
+
+    private static File backupEntry(File dir, String suffix) {
+        return new File(dir, backupFileName(suffix));
+    }
+
+    private static File liveEntry(File database, String suffix) {
+        return new File(database.getParentFile(), database.getName() + suffix);
+    }
+
+    private SecretKey getOrCreateBackupKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
+        keyStore.load(null);
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            java.security.Key key = keyStore.getKey(KEY_ALIAS, null);
+            if (key instanceof SecretKey) return (SecretKey) key;
+            throw new IOException("The database migration backup key is unavailable");
+        }
+
+        KeyGenerator keyGenerator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE
+        );
+        KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build();
+        keyGenerator.init(spec);
+        return keyGenerator.generateKey();
+    }
+
+    private static void writeCipherBytes(FileOutputStream output, byte[] bytes) throws IOException {
+        if (bytes != null && bytes.length > 0) output.write(bytes);
+    }
+
+    private void encryptFile(File source, File destination) throws Exception {
         File parent = destination.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new IOException("Unable to create private migration directory");
         }
+
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateBackupKey());
+        byte[] iv = cipher.getIV();
+        if (iv == null || iv.length != GCM_IV_LEN) {
+            throw new IOException("Unexpected AES-GCM initialization vector length");
+        }
+
         try (InputStream input = new FileInputStream(source);
              FileOutputStream output = new FileOutputStream(destination)) {
+            output.write(iv.length);
+            output.write(iv);
             byte[] buffer = new byte[32 * 1024];
             int read;
             while ((read = input.read(buffer)) != -1) {
-                output.write(buffer, 0, read);
+                writeCipherBytes(output, cipher.update(buffer, 0, read));
             }
+            writeCipherBytes(output, cipher.doFinal());
+            output.flush();
+            output.getFD().sync();
+        }
+    }
+
+    private void decryptFile(File source, File destination) throws Exception {
+        File parent = destination.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException("Unable to create database restore staging directory");
+        }
+
+        try (InputStream input = new FileInputStream(source);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            int ivLength = input.read();
+            if (ivLength != GCM_IV_LEN) {
+                throw new IOException("Invalid encrypted migration snapshot header");
+            }
+            byte[] iv = new byte[ivLength];
+            int offset = 0;
+            while (offset < iv.length) {
+                int read = input.read(iv, offset, iv.length - offset);
+                if (read < 0) throw new IOException("Truncated encrypted migration snapshot");
+                offset += read;
+            }
+
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateBackupKey(),
+                new GCMParameterSpec(GCM_TAG_BITS, iv)
+            );
+
+            byte[] buffer = new byte[32 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                writeCipherBytes(output, cipher.update(buffer, 0, read));
+            }
+            // GCM authentication is verified by doFinal(); a bad snapshot never gets promoted.
+            writeCipherBytes(output, cipher.doFinal());
             output.flush();
             output.getFD().sync();
         }
@@ -75,18 +180,10 @@ public class MiDatabaseBackupPlugin extends Plugin {
     private static void writeCompleteMarker(File dir) throws IOException {
         File marker = new File(dir, COMPLETE_MARKER);
         try (FileOutputStream output = new FileOutputStream(marker)) {
-            output.write("v1\n".getBytes("UTF-8"));
+            output.write("v2\n".getBytes("UTF-8"));
             output.flush();
             output.getFD().sync();
         }
-    }
-
-    private static File backupEntry(File dir, String suffix) {
-        return new File(dir, "database" + suffix);
-    }
-
-    private static File liveEntry(File database, String suffix) {
-        return new File(database.getParentFile(), database.getName() + suffix);
     }
 
     private void resolveValue(PluginCall call, boolean value, boolean reused) {
@@ -101,10 +198,7 @@ public class MiDatabaseBackupPlugin extends Plugin {
         resolveValue(call, isCompleteBackup(), false);
     }
 
-    /**
-     * Snapshot the closed plaintext database and its possible journal sidecars.
-     * An existing complete backup is never overwritten by a later/possibly damaged DB.
-     */
+    /** Snapshot the closed database and journal sidecars using authenticated encryption. */
     @PluginMethod
     public synchronized void createBackup(PluginCall call) {
         if (isCompleteBackup()) {
@@ -131,7 +225,7 @@ public class MiDatabaseBackupPlugin extends Plugin {
             for (String suffix : SIDECAR_SUFFIXES) {
                 File source = liveEntry(database, suffix);
                 if (source.isFile()) {
-                    copyFile(source, backupEntry(staging, suffix));
+                    encryptFile(source, backupEntry(staging, suffix));
                 }
             }
 
@@ -154,8 +248,8 @@ public class MiDatabaseBackupPlugin extends Plugin {
     }
 
     /**
-     * Restore a complete snapshot. The snapshot remains available so interrupted
-     * restores can safely be retried on the next process start.
+     * Restore a complete authenticated snapshot. The source snapshot remains available
+     * so interrupted restores can safely be retried on the next process start.
      */
     @PluginMethod
     public synchronized void restoreBackup(PluginCall call) {
@@ -173,7 +267,7 @@ public class MiDatabaseBackupPlugin extends Plugin {
                 throw new IOException("Unable to access the app database directory");
             }
 
-            // Stage every available snapshot file before touching the live database.
+            // Decrypt and authenticate all snapshot files before touching the live database.
             for (int i = 0; i < SIDECAR_SUFFIXES.length; i++) {
                 String suffix = SIDECAR_SUFFIXES[i];
                 File source = backupEntry(backup, suffix);
@@ -183,7 +277,7 @@ public class MiDatabaseBackupPlugin extends Plugin {
                     throw new IOException("Unable to clear a previous restore staging file");
                 }
                 if (source.isFile()) {
-                    copyFile(source, staged);
+                    decryptFile(source, staged);
                     stagedFiles[i] = staged;
                 }
             }
