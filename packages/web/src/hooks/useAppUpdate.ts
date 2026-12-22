@@ -6,6 +6,7 @@ import {
   type UpdateCheckResult,
 } from '../lib/appUpdate';
 import { IS_DEMO_MODE } from '../lib/demoMode';
+import { IS_MOBILE_BUILD } from '../lib/localAdapter';
 
 export function useAppUpdate() {
   const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
@@ -13,7 +14,8 @@ export function useAppUpdate() {
 
   // Quietly auto-check GitHub Releases on launch & foreground resume (cached 12h)
   useEffect(() => {
-    if (IS_DEMO_MODE) return;
+    // Android Privacy Edition never performs automatic GitHub release checks.
+    if (IS_DEMO_MODE || IS_MOBILE_BUILD) return;
     let active = true;
 
     const runCheck = () => {
