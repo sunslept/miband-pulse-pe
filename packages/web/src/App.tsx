@@ -297,7 +297,7 @@ export function App() {
 
   // Quietly send cookieless Umami heartbeats (install / daily / monthly, opt-out in Settings).
   const sendHeartbeat = useCallback(() => {
-    if (!api || !session) return;
+    if (IS_MOBILE_BUILD || !api || !session) return;
     const phase = mobileSyncStateRef.current.phase;
     const allowBusyReturningFallback =
       allowBusyFallbackRef.current && phase !== 'quick' && phase !== 'backfill';
@@ -319,7 +319,7 @@ export function App() {
   }, [api, session, dayDataRef, selectedDateRef, todayDateRef, trendsRef]);
 
   useEffect(() => {
-    if (!api || !session) return;
+    if (IS_MOBILE_BUILD || !api || !session) return;
     allowBusyFallbackRef.current = false;
     const bootTimer = window.setTimeout(sendHeartbeat, 2000);
     const graceTimer = window.setTimeout(() => {
