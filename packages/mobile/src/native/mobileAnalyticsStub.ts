@@ -2,23 +2,50 @@
  * Android Privacy Edition analytics adapter.
  *
  * All product analytics are intentionally disabled in the Android bundle.
- * This module preserves the import surface used by shared UI components while
- * ensuring no Umami/Cloudflare telemetry transport is included or invoked.
+ * This module preserves the shared UI import surface while ensuring no
+ * Umami/Cloudflare telemetry transport is included or invoked.
  */
+
+export interface AnalyticsApiSource {
+  getMiStatus(): Promise<unknown>;
+  getToday(): Promise<unknown>;
+  getTrends(days?: number): Promise<unknown>;
+  getSettings?(): Promise<{ profile: unknown }>;
+}
+
+export interface HeartbeatSnapshot {
+  miConnected: boolean;
+  miRegion: string | null;
+  deviceModel?: string | null;
+  workouts7d: number;
+  hasHrv: boolean;
+  syncing?: boolean;
+  readyForDaily?: boolean;
+}
 
 export const UMAMI_ENDPOINT = '';
 export const UMAMI_HOSTNAME = '';
 export const UMAMI_WEBSITE_ID = '';
 
-export function collectAnalyticsSnapshot(..._args: unknown[]): null {
-  return null;
+export async function collectAnalyticsSnapshot(..._args: unknown[]): Promise<HeartbeatSnapshot> {
+  return {
+    miConnected: false,
+    miRegion: null,
+    deviceModel: null,
+    workouts7d: 0,
+    hasHrv: false,
+    syncing: false,
+    readyForDaily: false,
+  };
 }
 
-export function isDailySnapshotReady(..._args: unknown[]): boolean {
+export function isDailySnapshotReady(_snapshot: HeartbeatSnapshot | null | undefined): boolean {
   return false;
 }
 
-export function sanitizeAnalyticsDeviceModel(_value: unknown): null {
+export function sanitizeAnalyticsDeviceModel(
+  _raw: string | null | undefined,
+): string | null {
   return null;
 }
 
