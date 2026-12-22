@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   CapacitorSQLite,
   capSQLiteSet,
@@ -56,6 +56,80 @@ const DAILY_RETENTION_DAYS = 365;
 /** Max SQLite bind parameters per multi-row INSERT statement (SQLite limit is 999). */
 const MAX_SQL_VARS = 850;
 const STATEMENTS_PER_TX = 8;
+
+interface DatabaseMigrationBackupPlugin {
+  hasBackup(): Promise<{ value: boolean }>;
+  createBackup(): Promise<{ value: boolean; reused?: boolean }>;
+  restoreBackup(): Promise<{ value: boolean }>;
+  deleteBackup(): Promise<{ value: boolean }>;
+}
+
+const DatabaseMigrationBackup = registerPlugin<DatabaseMigrationBackupPlugin>('MiDatabaseBackup');
+
+interface DatabaseSnapshot {
+  schema: string;
+  rowCounts: Record<string, number>;
+}
+
+function createRandomDatabasePassphrase(): string {
+  const cryptoProvider = globalThis.crypto;
+  if (!cryptoProvider?.getRandomValues) {
+    throw new Error('Secure random number generation is unavailable; database encryption was not started.');
+  }
+  const bytes = new Uint8Array(32);
+  cryptoProvider.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function readDatabaseSnapshot(db: SQLiteDBConnection): Promise<DatabaseSnapshot> {
+  const schemaResult = await db.query(
+    "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name;",
+    [],
+  );
+  const tablesResult = await db.query(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;",
+    [],
+  );
+
+  const rowCounts: Record<string, number> = {};
+  const tables = (tablesResult.values ?? []) as Array<{ name?: unknown }>;
+  for (const table of tables) {
+    if (typeof table.name !== 'string' || !table.name) continue;
+    const safeName = table.name.replace(/"/g, '""');
+    const countResult = await db.query(`SELECT COUNT(*) AS row_count FROM "${safeName}";`, []);
+    const value = (countResult.values?.[0] as { row_count?: unknown } | undefined)?.row_count;
+    const count = Number(value);
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new Error(`Unable to verify row count for database table "${table.name}".`);
+    }
+    rowCounts[table.name] = count;
+  }
+
+  return {
+    schema: JSON.stringify(schemaResult.values ?? []),
+    rowCounts,
+  };
+}
+
+async function verifyDatabaseIntegrity(
+  db: SQLiteDBConnection,
+  expectedSnapshot?: DatabaseSnapshot,
+): Promise<void> {
+  const integrityResult = await db.query('PRAGMA integrity_check;', []);
+  const integrityRows = (integrityResult.values ?? []) as Array<Record<string, unknown>>;
+  const integrityValue = integrityRows.length === 1 ? Object.values(integrityRows[0])[0] : null;
+  if (String(integrityValue ?? '').toLowerCase() !== 'ok') {
+    throw new Error('SQLCipher database integrity_check did not return "ok".');
+  }
+
+  if (expectedSnapshot) {
+    const actualSnapshot = await readDatabaseSnapshot(db);
+    if (JSON.stringify(actualSnapshot) !== JSON.stringify(expectedSnapshot)) {
+      throw new Error('Database schema or table row counts changed during SQLCipher conversion.');
+    }
+  }
+}
+
 
 const STANDALONE_UPSERTS = buildMetricUpsertSpecs(false);
 const LEGACY_DROP_INDEXES = buildLegacyDropIndexStatements({ multiUser: false });
@@ -145,7 +219,142 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     return this.initPromise;
   }
 
+
+  /**
+   * Android-only, crash-recoverable conversion of the existing plaintext DB to SQLCipher.
+   * The plugin's internal passphrase store is protected by Android Keystore (AES-256-GCM).
+   * A private no-backup snapshot is kept until the encrypted file passes integrity/schema/count checks.
+   */
+  private async ensureAndroidEncryption(): Promise<void> {
+    if (Capacitor.getPlatform() !== 'android') return;
+    if (!Capacitor.isPluginAvailable('MiDatabaseBackup')) {
+      throw new Error('Secure database migration backup is unavailable; refusing to open health data without encryption.');
+    }
+
+    let backupExists = (await DatabaseMigrationBackup.hasBackup()).value;
+    let databaseExists = (await this.sqlite.isDatabase(DB_NAME)).result;
+    let secretStored = (await this.sqlite.isSecretStored()).result;
+    let databaseEncrypted = databaseExists
+      ? (await this.sqlite.isDatabaseEncrypted(DB_NAME)).result
+      : false;
+
+    // Recover an interrupted first-time conversion before attempting anything else.
+    if (backupExists) {
+      if (databaseExists && databaseEncrypted && secretStored) {
+        try {
+          await this.sqlite.closeAllConnections();
+          const candidate = await this.sqlite.createConnection(DB_NAME, true, 'secret', 1, false);
+          await candidate.open();
+          await verifyDatabaseIntegrity(candidate);
+          await this.sqlite.closeConnection(DB_NAME, false);
+          await DatabaseMigrationBackup.deleteBackup();
+          return;
+        } catch {
+          await this.sqlite.closeAllConnections().catch(() => undefined);
+          await DatabaseMigrationBackup.restoreBackup();
+          databaseExists = true;
+          databaseEncrypted = false;
+          secretStored = (await this.sqlite.isSecretStored()).result;
+        }
+      } else {
+        await this.sqlite.closeAllConnections();
+        await DatabaseMigrationBackup.restoreBackup();
+        databaseExists = true;
+        databaseEncrypted = false;
+        secretStored = (await this.sqlite.isSecretStored()).result;
+      }
+    }
+
+    if (!databaseExists) {
+      if (!secretStored) {
+        await this.sqlite.setEncryptionSecret(createRandomDatabasePassphrase());
+      }
+      return;
+    }
+
+    if (databaseEncrypted) {
+      if (!secretStored) {
+        throw new Error('The health database is encrypted, but its Keystore-protected passphrase is missing. The database was left untouched.');
+      }
+      return;
+    }
+
+    // Prove that the existing file is genuinely readable as plaintext before creating
+    // any key or touching the file. Unknown/corrupt/encrypted states fail closed here.
+    let plaintextConnection: SQLiteDBConnection | null = null;
+    let expectedSnapshot: DatabaseSnapshot;
+    try {
+      await this.sqlite.closeAllConnections();
+      plaintextConnection = await this.sqlite.createConnection(
+        DB_NAME,
+        false,
+        'no-encryption',
+        1,
+        false,
+      );
+      await plaintextConnection.open();
+      expectedSnapshot = await readDatabaseSnapshot(plaintextConnection);
+
+      // The current app uses WAL. Checkpoint it and switch to DELETE journaling before
+      // closing/copying so the recovery snapshot contains all committed health records.
+      await plaintextConnection.query('PRAGMA wal_checkpoint(TRUNCATE);', []);
+      await plaintextConnection.query('PRAGMA journal_mode=DELETE;', []);
+      await this.sqlite.closeConnection(DB_NAME, false);
+      plaintextConnection = null;
+    } catch (error) {
+      if (plaintextConnection) {
+        await this.sqlite.closeAllConnections().catch(() => undefined);
+      }
+      throw new Error(
+        `The existing health database could not be safely verified and checkpointed; it was not encrypted or replaced. ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    // The native backup is stored under noBackupFilesDir and survives process death,
+    // but is excluded from cloud backup/device transfer.
+    await DatabaseMigrationBackup.createBackup();
+
+    try {
+      if (!secretStored) {
+        await this.sqlite.setEncryptionSecret(createRandomDatabasePassphrase());
+      }
+
+      const encryptedConnection = await this.sqlite.createConnection(
+        DB_NAME,
+        true,
+        'encryption',
+        1,
+        false,
+      );
+      await encryptedConnection.open();
+      await verifyDatabaseIntegrity(encryptedConnection, expectedSnapshot);
+      await this.sqlite.closeConnection(DB_NAME, false);
+
+      // A backup deletion failure is harmless: next startup re-verifies the encrypted
+      // DB before retrying cleanup. Never discard it before successful verification.
+      await DatabaseMigrationBackup.deleteBackup().catch((error) => {
+        console.warn('[MiBand Pulse Privacy] Verified database backup cleanup deferred:', error);
+      });
+    } catch (error) {
+      await this.sqlite.closeAllConnections().catch(() => undefined);
+      try {
+        backupExists = (await DatabaseMigrationBackup.hasBackup()).value;
+        if (backupExists) {
+          await DatabaseMigrationBackup.restoreBackup();
+        }
+      } catch (restoreError) {
+        throw new Error(
+          `SQLCipher conversion failed and automatic rollback could not complete. The private recovery snapshot has been retained. ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`,
+        );
+      }
+      throw new Error(
+        `SQLCipher conversion failed. The original health database was restored from its private recovery snapshot. ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   private async openAndMigrate(): Promise<void> {
+    await this.ensureAndroidEncryption();
     const consistency = await this.sqlite.checkConnectionsConsistency();
     const isConn = (await this.sqlite.isConnection(DB_NAME, false)).result;
 
@@ -154,7 +363,13 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     const conn =
       consistency.result && isConn
         ? await this.sqlite.retrieveConnection(DB_NAME, false)
-        : await this.sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false);
+        : await this.sqlite.createConnection(
+            DB_NAME,
+            Capacitor.getPlatform() === 'android',
+            Capacitor.getPlatform() === 'android' ? 'secret' : 'no-encryption',
+            1,
+            false,
+          );
 
     const isOpen = (await conn.isDBOpen()).result;
     if (!isOpen) {
