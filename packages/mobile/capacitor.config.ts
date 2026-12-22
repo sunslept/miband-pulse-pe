@@ -31,7 +31,7 @@ const config: CapacitorConfig = {
       iosBiometric: {
         biometricAuth: false,
       },
-      androidIsEncryption: false,
+      androidIsEncryption: true,
       androidBiometric: {
         biometricAuth: false,
       },
