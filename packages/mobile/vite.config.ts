@@ -41,6 +41,8 @@ export default defineConfig({
       '@miband-pulse/core': path.resolve(__dirname, '../core/src/index.ts'),
       '@miband-pulse/web/styles.css': path.resolve(__dirname, '../web/src/index.css'),
       '@miband-pulse/web': path.resolve(__dirname, '../web/src/index.ts'),
+      // Android Privacy Edition: replace analytics imports with local no-op functions.
+      { find: /^(?:\.\.\/|\.\/)*lib\/analytics$/, replacement: path.resolve(__dirname, 'src/native/mobileAnalyticsStub.ts') },
     },
   },
   server: {
