@@ -37,13 +37,16 @@ export default defineConfig({
     'import.meta.env.VITE_DISABLE_ANALYTICS': JSON.stringify('true'),
   },
   resolve: {
-    alias: {
-      '@miband-pulse/core': path.resolve(__dirname, '../core/src/index.ts'),
-      '@miband-pulse/web/styles.css': path.resolve(__dirname, '../web/src/index.css'),
-      '@miband-pulse/web': path.resolve(__dirname, '../web/src/index.ts'),
+    alias: [
+      { find: '@miband-pulse/core', replacement: path.resolve(__dirname, '../core/src/index.ts') },
+      { find: '@miband-pulse/web/styles.css', replacement: path.resolve(__dirname, '../web/src/index.css') },
+      { find: '@miband-pulse/web', replacement: path.resolve(__dirname, '../web/src/index.ts') },
       // Android Privacy Edition: replace analytics imports with local no-op functions.
-      { find: /^(?:\.\.\/|\.\/)*lib\/analytics$/, replacement: path.resolve(__dirname, 'src/native/mobileAnalyticsStub.ts') },
-    },
+      {
+        find: /^(?:\.\.\/|\.\/)*lib\/analytics$/,
+        replacement: path.resolve(__dirname, 'src/native/mobileAnalyticsStub.ts'),
+      },
+    ],
   },
   server: {
     port: 5174,
