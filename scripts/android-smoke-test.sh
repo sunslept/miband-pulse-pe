@@ -81,48 +81,34 @@ if ! grep -Eq "miband_pulseSQLite\.db" app-logcat.txt; then
   exit 1
 fi
 
-# 4. On AOSP userdebug emulators where adb root is available, directly verify SQLite WAL & schema_version
-EXPECTED_SCHEMA_VER="$(sed -nE 's/^export const SCHEMA_VERSION = ([0-9]+);/\1/p' packages/core/src/storage/schema.ts 2>/dev/null | head -n 1 || true)"
-if [ -z "${EXPECTED_SCHEMA_VER}" ]; then
-  EXPECTED_SCHEMA_VER="$(sed -nE 's/^const TARGET_SCHEMA_VERSION = ([0-9]+);/\1/p' packages/mobile/src/native/sqliteStore.ts 2>/dev/null | head -n 1 || true)"
-fi
-if [ -z "${EXPECTED_SCHEMA_VER}" ]; then
-  echo "::error::Could not resolve SCHEMA_VERSION from packages/core/src/storage/schema.ts"
-  exit 1
-fi
-
-SQLITE_VERIFIED=0
+# 4. Verify the database is SQLCipher-encrypted (plain SQLite has a recognizable 16-byte header).
 if [ "${HAS_ADB_ROOT}" -eq 1 ]; then
   DB_PATH="/data/user/0/dev.cmwang.mibandpulse/databases/miband_pulseSQLite.db"
-  if adb shell "[ -f '${DB_PATH}' ]" >/dev/null 2>&1; then
-    if adb shell "command -v sqlite3" >/dev/null 2>&1; then
-      JOURNAL="$(adb shell "sqlite3 '${DB_PATH}' 'PRAGMA journal_mode;'" | tr -d '\r\n')"
-      SCHEMA_VER="$(adb shell "sqlite3 '${DB_PATH}' \"SELECT value FROM kv_store WHERE key='schema_version';\"" | tr -d '\r\n')"
-      echo "On-device SQLite verified: journal_mode=${JOURNAL}, schema_version=${SCHEMA_VER}"
-      if ! echo "${JOURNAL}" | grep -qi "^wal$"; then
-        echo "::error::Expected SQLite journal_mode=wal, got '${JOURNAL}'"
-        exit 1
-      fi
-      if [ "${SCHEMA_VER}" != "${EXPECTED_SCHEMA_VER}" ]; then
-        echo "::error::Expected SQLite schema_version=${EXPECTED_SCHEMA_VER}, got '${SCHEMA_VER}'"
-        exit 1
-      fi
-      SQLITE_VERIFIED=1
-    else
-      echo "::warning::sqlite3 binary not found on emulator; cannot inspect SQLite WAL/schema directly."
-    fi
-  else
+  if ! adb shell "[ -f '${DB_PATH}' ]" >/dev/null 2>&1; then
     echo "::error::Expected SQLite DB file not found at ${DB_PATH}."
     exit 1
   fi
-fi
 
-if [ "${SQLITE_VERIFIED}" -ne 1 ]; then
-  if [ "${CI:-}" = "true" ]; then
-    echo "::error::On-device SQLite WAL & schema_version verification did not run in CI (HAS_ADB_ROOT=${HAS_ADB_ROOT})."
+  DB_SIZE="$(adb shell "wc -c < '${DB_PATH}'" | tr -d '\r\n[:space:]')"
+  if [ -z "${DB_SIZE}" ] || [ "${DB_SIZE}" -lt 512 ]; then
+    echo "::error::Encrypted health database is missing or unexpectedly small (${DB_SIZE:-unknown} bytes)."
     exit 1
   fi
-  echo "::warning::Skipped direct SQLite WAL/schema verification (requires userdebug emulator with adb root + sqlite3)."
+
+  DB_HEADER="$(adb shell "od -An -tx1 -N16 '${DB_PATH}'" | tr -d ' \r\n')"
+  SQLITE_PLAINTEXT_HEADER="53514c69746520666f726d6174203300"
+  if [ "${DB_HEADER}" = "${SQLITE_PLAINTEXT_HEADER}" ]; then
+    echo "::error::Health database still has the plaintext SQLite file header; SQLCipher encryption is not active."
+    exit 1
+  fi
+
+  echo "On-device SQLCipher header verified: first 16 bytes are not the plaintext SQLite signature; size=${DB_SIZE} bytes."
+else
+  if [ "${CI:-}" = "true" ]; then
+    echo "::error::Cannot verify SQLCipher database header because adb root is unavailable."
+    exit 1
+  fi
+  echo "::warning::Skipped direct SQLCipher header verification (requires userdebug emulator with adb root)."
 fi
 
-echo "Android emulator smoke test PASSED (process alive, BridgeActivity + miband_pulseSQLite.db initialized cleanly)."
+echo "Android emulator smoke test PASSED (process alive, BridgeActivity + encrypted miband_pulseSQLite.db initialized cleanly)."
