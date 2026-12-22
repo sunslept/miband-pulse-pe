@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'dev.cmwang.mibandpulse',
-  appName: 'MiBand Pulse',
+  appId: 'dev.cmwang.mibandpulse.pe',
+  appName: 'MiBand Pulse PE',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

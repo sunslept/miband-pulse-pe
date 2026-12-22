@@ -64,7 +64,12 @@ export function createCapacitorHttpTransport(): MiHttpTransport {
       const responseType = req.responseType ?? 'text';
       const timeoutMs = req.timeoutMs ?? 30_000;
 
-      if (Capacitor.isPluginAvailable('MiHttp')) {
+      const hasMiHttp = Capacitor.isPluginAvailable('MiHttp');
+      if (Capacitor.getPlatform() === 'android' && !hasMiHttp) {
+        throw new Error('Secure Xiaomi HTTP transport is unavailable; refusing an unsafe fallback.');
+      }
+
+      if (hasMiHttp) {
         const res = await MiHttpNative.request({
           url: req.url,
           method,

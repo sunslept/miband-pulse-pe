@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+APP_ID="dev.cmwang.mibandpulse.pe"
+ACTIVITY_CLASS="dev.cmwang.mibandpulse.MainActivity"
 APK_FILE="${1:-$(ls release-apk/*.apk 2>/dev/null | head -n 1 || true)}"
 if [ -z "${APK_FILE}" ] || [ ! -f "${APK_FILE}" ]; then
   echo "::error::Android APK not found (checked argument and release-apk/*.apk)."
@@ -21,13 +23,30 @@ else
   echo "::warning::adb root unavailable on this emulator; offline toggles and on-device SQLite inspection may be restricted."
 fi
 
+# Seed an old, plaintext health DB using the debuggable test package. This exercises the
+# plaintext -> SQLCipher conversion, backup, integrity check and rollback-safe migration.
+if ! adb shell "command -v sqlite3" >/dev/null 2>&1; then
+  echo "::error::sqlite3 is required on the CI emulator to seed the migration fixture."
+  exit 1
+fi
+APP_DB_PATH="/data/user/0/${APP_ID}/databases/miband_pulseSQLite.db"
+adb shell run-as "${APP_ID}" mkdir -p databases
+adb shell run-as "${APP_ID}" sqlite3 "${APP_DB_PATH}" \
+  "CREATE TABLE privacy_migration_fixture (id INTEGER PRIMARY KEY, marker TEXT NOT NULL); INSERT INTO privacy_migration_fixture(marker) VALUES ('migration-preserved');"
+FIXTURE_MARKER="$(adb shell run-as "${APP_ID}" sqlite3 "${APP_DB_PATH}" "SELECT marker FROM privacy_migration_fixture WHERE id=1;" | tr -d '\r\n')"
+if [ "${FIXTURE_MARKER}" != "migration-preserved" ]; then
+  echo "::error::Could not create the plaintext SQLCipher migration fixture."
+  exit 1
+fi
+echo "Seeded a legacy plaintext SQLite database with a migration fixture."
+
 # Put the CI emulator offline before launching the release APK so automated smoke tests
 # verify startup + SQLite init without sending synthetic traffic to production Umami Cloud.
 adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1 || true
 adb shell svc wifi disable >/dev/null 2>&1 || true
 adb shell svc data disable >/dev/null 2>&1 || true
 
-adb shell am start -W -n dev.cmwang.mibandpulse/.MainActivity
+adb shell am start -W -n "${APP_ID}/${ACTIVITY_CLASS}"
 
 # Wait up to 30s for WebView, CapacitorSQLite, and React app bootstrap to settle
 for _i in $(seq 1 15); do
@@ -38,7 +57,7 @@ for _i in $(seq 1 15); do
   fi
 done
 
-PID="$(adb shell pidof dev.cmwang.mibandpulse | tr -d '\r\n' || true)"
+PID="$(adb shell pidof "${APP_ID}" | tr -d '\r\n' || true)"
 if [ -z "${PID}" ]; then
   echo "::error::MiBand Pulse Android process crashed or exited after launch."
   adb logcat -d > logcat.txt || true
@@ -83,7 +102,7 @@ fi
 
 # 4. Verify the database is SQLCipher-encrypted (plain SQLite has a recognizable 16-byte header).
 if [ "${HAS_ADB_ROOT}" -eq 1 ]; then
-  DB_PATH="/data/user/0/dev.cmwang.mibandpulse/databases/miband_pulseSQLite.db"
+  DB_PATH="${APP_DB_PATH}"
   if ! adb shell "[ -f '${DB_PATH}' ]" >/dev/null 2>&1; then
     echo "::error::Expected SQLite DB file not found at ${DB_PATH}."
     exit 1
