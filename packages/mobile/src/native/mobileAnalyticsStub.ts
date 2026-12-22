@@ -10,15 +10,15 @@ export const UMAMI_ENDPOINT = '';
 export const UMAMI_HOSTNAME = '';
 export const UMAMI_WEBSITE_ID = '';
 
-export function collectAnalyticsSnapshot(): null {
+export function collectAnalyticsSnapshot(..._args: unknown[]): null {
   return null;
 }
 
-export function isDailySnapshotReady(): boolean {
+export function isDailySnapshotReady(..._args: unknown[]): boolean {
   return false;
 }
 
-export function sanitizeAnalyticsDeviceModel(): null {
+export function sanitizeAnalyticsDeviceModel(_value: unknown): null {
   return null;
 }
 
@@ -34,22 +34,22 @@ export function setAnalyticsEnabled(_enabled: boolean): void {
   // Analytics preferences do not apply to this privacy-focused Android build.
 }
 
-export function trackHeartbeat(): Promise<never[]> {
+export function trackHeartbeat(..._args: unknown[]): Promise<unknown[]> {
   return Promise.resolve([]);
 }
 
-export function trackSyncFailure(): Promise<boolean> {
+export function trackSyncFailure(..._args: unknown[]): Promise<boolean> {
   return Promise.resolve(false);
 }
 
-export function trackFeatureFlagChanged(): Promise<boolean> {
+export function trackFeatureFlagChanged(..._args: unknown[]): Promise<boolean> {
   return Promise.resolve(false);
 }
 
-export function trackMiLoginResult(): Promise<boolean> {
+export function trackMiLoginResult(..._args: unknown[]): Promise<boolean> {
   return Promise.resolve(false);
 }
 
-export function trackMiRegionChanged(): Promise<boolean> {
+export function trackMiRegionChanged(..._args: unknown[]): Promise<boolean> {
   return Promise.resolve(false);
 }
