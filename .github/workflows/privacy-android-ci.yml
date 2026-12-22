@@ -1,0 +1,90 @@
+name: Android Privacy Edition CI
+
+on:
+  push:
+    branches: [privacy/android]
+    paths:
+      - ".github/workflows/privacy-android-ci.yml"
+      - "packages/mobile/**"
+      - "packages/web/src/**"
+      - "packages/core/src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/sync-version.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Build and audit Android Privacy APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out privacy/android
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Accept Android SDK licenses and install SDK 36
+        run: |
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -maxdepth 3 -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install locked Node dependencies
+        run: npm ci
+
+      - name: Build Android web bundle
+        run: npm run build:mobile
+
+      - name: Verify analytics transports are absent from Android bundle
+        shell: bash
+        run: |
+          if grep -R -a -E -i "gateway\\.umami\\.is|mp-edge\\.chiehmin18\\.workers\\.dev|x-umami-website-id" packages/mobile/dist; then
+            echo "::error::Analytics transport markers were found in the Android web bundle."
+            exit 1
+          fi
+          echo "PASS: Umami and Cloudflare analytics transport markers are absent."
+
+      - name: Sync native Android project
+        run: npm run cap:sync:android -w @miband-pulse/mobile
+
+      - name: Assemble Android debug APK
+        working-directory: packages/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: miband-pulse-pe-android-debug
+          path: packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
