@@ -33,6 +33,8 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
     'import.meta.env.VITE_MOBILE_BUILD': JSON.stringify('true'),
+    // Privacy Edition: mobile builds must never emit Umami or server telemetry.
+    'import.meta.env.VITE_DISABLE_ANALYTICS': JSON.stringify('true'),
   },
   resolve: {
     alias: {
