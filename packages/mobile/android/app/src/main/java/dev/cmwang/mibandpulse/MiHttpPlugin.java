@@ -234,8 +234,7 @@ public class MiHttpPlugin extends Plugin {
                 @Override
                 public void onFailure(@NonNull Call httpCall, @NonNull IOException ex) {
                     String prefix = classifyIoExceptionPrefix(ex);
-                    String detail = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-                    call.reject("MiHttp request failed: " + prefix + ex.getClass().getSimpleName() + ": " + detail, ex);
+                    call.reject("MiHttp request failed: " + prefix + ex.getClass().getSimpleName() + ".", ex);
                 }
 
                 @Override
@@ -281,18 +280,17 @@ public class MiHttpPlugin extends Plugin {
                         }
                     } catch (IOException ex) {
                         String prefix = classifyIoExceptionPrefix(ex);
-                        String detail = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-                        call.reject("MiHttp request failed: " + prefix + ex.getClass().getSimpleName() + ": " + detail, ex);
+                        call.reject("MiHttp request failed: " + prefix + ex.getClass().getSimpleName() + ".", ex);
                         return;
                     } catch (Exception ex) {
-                        call.reject("MiHttp request failed: " + ex.getClass().getSimpleName() + ": " + ex.getMessage(), ex);
+                        call.reject("MiHttp request failed: " + ex.getClass().getSimpleName() + ".", ex);
                         return;
                     }
                     call.resolve(result);
                 }
             });
         } catch (Exception ex) {
-            call.reject("MiHttp request failed: " + ex.getMessage(), ex);
+            call.reject("MiHttp request failed: " + ex.getClass().getSimpleName() + ".", ex);
         }
     }
 }
