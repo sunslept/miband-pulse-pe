@@ -241,21 +241,32 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     // Recover an interrupted first-time conversion before attempting anything else.
     if (backupExists) {
       if (databaseExists && databaseEncrypted && secretStored) {
+        let encryptedDatabaseVerified = false;
         try {
           await this.sqlite.closeAllConnections();
           const candidate = await this.sqlite.createConnection(DB_NAME, true, 'secret', 1, false);
           await candidate.open();
           await verifyDatabaseIntegrity(candidate);
-          await this.sqlite.closeConnection(DB_NAME, false);
-          await DatabaseMigrationBackup.deleteBackup();
-          return;
+          encryptedDatabaseVerified = true;
         } catch {
+          encryptedDatabaseVerified = false;
+        } finally {
           await this.sqlite.closeAllConnections().catch(() => undefined);
-          await DatabaseMigrationBackup.restoreBackup();
-          databaseExists = true;
-          databaseEncrypted = false;
-          secretStored = (await this.sqlite.isSecretStored()).result;
         }
+
+        if (encryptedDatabaseVerified) {
+          // Cleanup failure must not roll back a valid encrypted database.
+          // The remaining encrypted snapshot is harmless and will be checked again next launch.
+          await DatabaseMigrationBackup.deleteBackup().catch((error) => {
+            console.warn('[MiBand Pulse Privacy] Verified migration snapshot cleanup deferred:', error);
+          });
+          return;
+        }
+
+        await DatabaseMigrationBackup.restoreBackup();
+        databaseExists = true;
+        databaseEncrypted = false;
+        secretStored = (await this.sqlite.isSecretStored()).result;
       } else {
         await this.sqlite.closeAllConnections();
         await DatabaseMigrationBackup.restoreBackup();
