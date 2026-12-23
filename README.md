@@ -59,6 +59,24 @@ The debug APK is produced at:
 packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Persistent release signing (optional)
+
+The Actions workflow can also produce a signed Release APK when a persistent Android signing key is configured. Create the key **once**, keep a secure offline backup, and never commit the keystore to Git:
+
+```powershell
+keytool -genkeypair -v -keystore miband-pulse-pe-release.jks -alias miband-pulse-pe -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\miband-pulse-pe-release.jks")) | Set-Clipboard
+```
+
+In the repository's **Settings → Secrets and variables → Actions**, add these four repository secrets:
+
+- `ANDROID_KEYSTORE_BASE64` — the Base64 value copied above.
+- `ANDROID_KEYSTORE_PASSWORD` — the keystore password.
+- `ANDROID_KEY_ALIAS` — `miband-pulse-pe` (or the alias you selected).
+- `ANDROID_KEY_PASSWORD` — the key password.
+
+The workflow only assembles and uploads `miband-pulse-pe-android-release-signed` when those secrets are present. Keep using the **same keystore and alias for every future release**; losing or replacing the key prevents in-place updates over an already installed signed APK. Without the secrets, CI creates only a debug APK for testing, not a stable release package.
+
 The GitHub Actions workflow on `privacy/android` runs the unit tests, builds the Android package, checks that analytics collector markers are absent, seeds a legacy plaintext SQLite fixture in an emulator, launches the app, and checks that the resulting database is not a plaintext SQLite file.
 
 [Android CI runs and build artifacts](https://github.com/sunslept/miband-pulse-pe/actions)
