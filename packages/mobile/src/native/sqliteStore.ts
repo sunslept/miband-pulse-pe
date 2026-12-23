@@ -344,7 +344,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
 
       // A backup deletion failure is harmless: next startup re-verifies the encrypted
       // DB before retrying cleanup. Never discard it before successful verification.
-      await DatabaseMigrationBackup.deleteBackup().catch((error) => {
+      await DatabaseMigrationBackup.deleteBackup().catch(() => {
         console.warn('[MiBand Pulse Privacy] Verified database backup cleanup deferred.');
       });
     } catch (error) {
