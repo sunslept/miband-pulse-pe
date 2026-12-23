@@ -9,6 +9,7 @@ interface LocalStorageCardProps {
   syncBusy: boolean;
   bgSyncing: boolean;
   onCleared: () => Promise<void>;
+  onErased?: () => void;
 }
 
 export function LocalStorageCard({
@@ -17,12 +18,16 @@ export function LocalStorageCard({
   syncBusy,
   bgSyncing,
   onCleared,
+  onErased,
 }: LocalStorageCardProps) {
   const t = copy[lang];
   const [confirmClearCache, setConfirmClearCache] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
   const [cacheError, setCacheError] = useState<string | null>(null);
+  const [confirmEraseAll, setConfirmEraseAll] = useState(false);
+  const [eraseMessage, setEraseMessage] = useState<string | null>(null);
+  const [eraseError, setEraseError] = useState<string | null>(null);
 
   async function handleClearLocalCache() {
     if (!localAdapter.clearLocalData) return;
@@ -36,6 +41,23 @@ export function LocalStorageCard({
       await onCleared();
     } catch (err) {
       setCacheError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEraseAllLocalData() {
+    if (!localAdapter.eraseAllLocalData) return;
+    setConfirmEraseAll(false);
+    setEraseError(null);
+    setEraseMessage(null);
+    setBusy(true);
+    try {
+      await localAdapter.eraseAllLocalData();
+      setEraseMessage(t.eraseAllLocalDataDone);
+      onErased?.();
+    } catch (err) {
+      setEraseError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -114,6 +136,62 @@ export function LocalStorageCard({
             {t.clearLocalCacheBtn}
           </button>
         ))}
+
+      {localAdapter.platform === 'android' && localAdapter.eraseAllLocalData && (
+        <div className="mt-4 border-t border-zinc-200/80 pt-3 dark:border-white/8">
+          <div className="text-xs font-medium text-rose-700 dark:text-rose-300">
+            {t.eraseAllLocalDataBtn}
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+            {t.eraseAllLocalDataConfirm}
+          </p>
+          {eraseError && (
+            <div className="mt-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+              {eraseError}
+            </div>
+          )}
+          {eraseMessage && (
+            <div className="mt-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+              {eraseMessage}
+            </div>
+          )}
+          {confirmEraseAll ? (
+            <div className="mt-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
+              <p className="text-xs leading-relaxed text-rose-800 dark:text-rose-200">
+                {t.eraseAllLocalDataConfirm}
+              </p>
+              <div className="mt-2.5 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy || syncBusy || bgSyncing}
+                  onClick={() => void handleEraseAllLocalData()}
+                  className="flex-1 rounded-lg bg-rose-600 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                >
+                  {t.eraseAllLocalDataBtn}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmEraseAll(false)}
+                  className="flex-1 rounded-lg border border-zinc-200 bg-white py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
+                >
+                  {t.cancel}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={busy || syncBusy || bgSyncing}
+              onClick={() => setConfirmEraseAll(true)}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {t.eraseAllLocalDataBtn}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
