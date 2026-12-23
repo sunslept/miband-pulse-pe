@@ -304,6 +304,14 @@ public class MiDatabaseBackupPlugin extends Plugin {
         }
     }
 
+    private void deleteBackupEncryptionKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
+        keyStore.load(null);
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS);
+        }
+    }
+
     @PluginMethod
     public synchronized void deleteBackup(PluginCall call) {
         File backup = getBackupDir();
@@ -312,6 +320,13 @@ public class MiDatabaseBackupPlugin extends Plugin {
             call.reject("Unable to remove the temporary database migration backup.");
             return;
         }
-        resolveValue(call, true, false);
+        try {
+            // Once all encrypted snapshots are gone, remove their dedicated Keystore key too.
+            // A later migration will generate a fresh, independent key.
+            deleteBackupEncryptionKey();
+            resolveValue(call, true, false);
+        } catch (Exception error) {
+            call.reject("Unable to remove the migration backup encryption key.", error);
+        }
     }
 }
