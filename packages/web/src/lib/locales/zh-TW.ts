@@ -314,6 +314,11 @@ export const zhTW = {
   clearLocalCacheConfirm:
     '確定要清除手機上快取的健康資料嗎？（小米帳號會保持連線，可隨時重新同步）',
   clearLocalCacheDone: '已清除本機健康資料快取。',
+  eraseAllLocalDataBtn: '刪除此裝置上的所有資料',
+  eraseAllLocalDataConfirm:
+    '此操作會永久刪除此裝置上的所有健康紀錄與個人資料、小米登入憑證與裝置識別碼、加密資料庫及其遷移復原備份。不會刪除小米帳號或小米雲端資料。完成後需要重新登入。',
+  eraseAllLocalDataDone: '本機健康資料、登入憑證與資料庫金鑰均已刪除。',
+
   signInMiShort: '登入小米帳號',
   signingInMi: '驗證小米帳號並偵測區域中...',
   verifyingOtp: '驗證碼確認中...',
