@@ -1,3 +1,28 @@
+/** Remove anonymous install/heartbeat identifiers left by pre-Privacy builds. */
+const LEGACY_ANALYTICS_STORAGE_KEYS = [
+  'miband_pulse_analytics_opt_out_v1',
+  'miband_pulse_analytics_last_ping_v1',
+  'miband_pulse_install_id_v1',
+  'miband_pulse_install_first_seen_v1',
+  'miband_pulse_analytics_install_v1',
+  'miband_pulse_analytics_daily_v1',
+  'miband_pulse_analytics_monthly_v1',
+  'miband_pulse_analytics_version_v1',
+  'miband_pulse_analytics_instance_v1',
+  'miband_pulse_analytics_server_day_v1',
+  'miband_pulse_analytics_server_month_v1',
+  'miband_pulse_analytics_server_version_v1',
+  'miband_pulse_analytics_sync_error_v1',
+] as const;
+
+try {
+  if (typeof localStorage !== 'undefined') {
+    for (const key of LEGACY_ANALYTICS_STORAGE_KEYS) localStorage.removeItem(key);
+  }
+} catch {
+  // Storage may be unavailable in restricted WebView contexts; telemetry remains disabled.
+}
+
 /**
  * Android Privacy Edition analytics adapter.
  *
