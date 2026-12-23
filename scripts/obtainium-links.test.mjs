@@ -22,8 +22,8 @@ describe('MiBand Pulse Privacy Edition README scope', () => {
 
   it('does not advertise upstream iOS distribution or original Obtainium app links', () => {
     for (const readme of readmes) {
-      expect(readme).not.toMatch(/apps\\.obtainium\\.imranr\\.dev\\/redirect/i);
-      expect(readme).not.toMatch(/altstore:\\/\\/source/i);
+      expect(readme).not.toContain('apps.obtainium.imranr.dev/redirect');
+      expect(readme).not.toContain('altstore://source');
       expect(readme).not.toMatch(/AltStore|altstore-nightly-source/i);
     }
   });
