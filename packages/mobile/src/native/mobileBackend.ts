@@ -120,6 +120,30 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       invalidateAnalyticsCache();
       await syncManager.clearLocalData();
     },
+    eraseAllLocalData: async () => {
+      syncManager.cancelPending();
+      invalidateAnalyticsCache();
+
+      // Serialize behind any in-flight SQLite write first, then erase every independent
+      // local secret/data store. allSettled ensures one failed store does not prevent
+      // the other stores from being erased.
+      await syncManager.clearLocalData();
+      const results = await Promise.allSettled([
+        store.eraseAllLocalData(),
+        credentials.clearCredentials(),
+        credentials.clearStableDeviceId(),
+      ]);
+      syncManager.resetAfterLocalErase();
+
+      const failures = results.filter(
+        (result): result is PromiseRejectedResult => result.status === 'rejected',
+      );
+      if (failures.length > 0) {
+        throw new Error(
+          `Some local data could not be erased completely (${failures.length} storage operation(s) failed). Review storage permissions and retry.`,
+        );
+      }
+    },
 
     async ping() {
       await store.init();
