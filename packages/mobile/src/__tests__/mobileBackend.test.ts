@@ -381,6 +381,37 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
     expect(await credentials.loadCredentials()).toBeNull();
   });
 
+  it('erases the on-device profile, Xiaomi credentials and stable device ID', async () => {
+    const store = new InMemoryHealthStore();
+    const credentials = new InMemoryCredentialStore();
+    await credentials.saveCredentials({
+      userId: '880011',
+      ssecurity: 'sample-security-value',
+      serviceToken: 'sample-service-value',
+      passToken: 'sample-pass-value',
+      deviceId: 'sample-device-value',
+      region: 'sg',
+    });
+    await store.saveUserProfile({ weightKg: 82 });
+    await store.setLastMiUserId('880011');
+
+    const { adapter, syncManager } = createMobileBackendAdapter({
+      store,
+      credentials,
+      transport: createMockMiTransport(Math.floor(Date.now() / 1000)),
+      platform: 'android',
+    });
+
+    expect(adapter.eraseAllLocalData).toBeTypeOf('function');
+    await adapter.eraseAllLocalData?.();
+
+    expect(await credentials.loadCredentials()).toBeNull();
+    expect(await credentials.getStableDeviceId()).toBeNull();
+    expect(await store.getLastMiUserId()).toBeNull();
+    expect((await store.getUserProfile()).weightKg).not.toBe(82);
+    expect(syncManager.getSyncState()).toEqual({ syncing: false, phase: null, days: null });
+  });
+
   it('runs two-phase initial sync (quick 3d then 60d backfill) and exposes live sync phases', async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const tz = 'Asia/Taipei';
