@@ -106,6 +106,9 @@ export function createCapacitorHttpTransport(): MiHttpTransport {
       const host = parsedUrl.hostname.toLowerCase();
       const allowedHost =
         parsedUrl.protocol === 'https:' &&
+        (parsedUrl.port === '' || parsedUrl.port === '443') &&
+        !parsedUrl.username &&
+        !parsedUrl.password &&
         (host === 'xiaomi.com' ||
           host.endsWith('.xiaomi.com') ||
           host === 'mi.com' ||
