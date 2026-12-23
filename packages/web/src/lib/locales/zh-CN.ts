@@ -316,6 +316,11 @@ export const zhCN: CopyDict = {
   clearLocalCacheConfirm:
     '确定要清除手机上缓存的健康数据吗？（小米账号会保持连接，随时可重新同步）',
   clearLocalCacheDone: '已清除本地健康数据缓存。',
+  eraseAllLocalDataBtn: '删除此设备上的全部数据',
+  eraseAllLocalDataConfirm:
+    '此操作将永久删除本机的全部健康记录与个人资料、小米登录凭证和设备标识、加密数据库及其迁移恢复备份。不会删除小米账号或小米云端的数据。完成后需要重新登录。',
+  eraseAllLocalDataDone: '本机健康数据、登录凭证和数据库密钥均已删除。',
+
   signInMiShort: '登录小米账号',
   signingInMi: '验证小米账号并检测区域中...',
   verifyingOtp: '验证码确认中...',
