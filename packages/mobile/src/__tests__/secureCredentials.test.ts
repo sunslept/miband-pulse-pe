@@ -5,6 +5,7 @@ const { nativePluginMock, legacyPluginMock, pluginState } = vi.hoisted(() => ({
     get: vi.fn(),
     set: vi.fn(),
     remove: vi.fn(),
+    clearAll: vi.fn(),
   },
   legacyPluginMock: {
     get: vi.fn(),
@@ -103,6 +104,20 @@ describe('NativeSecureCredentialStore safety & TOCTOU guards', () => {
     expect(credWrites).toHaveLength(1);
     expect(credWrites[0][0].value).toContain('fresh_ssec');
     expect(credWrites[0][0].value).not.toContain('stale_ssec');
+  });
+
+  it('clears all native credentials and removes the wrapping Keystore key', async () => {
+    nativePluginMock.clearAll.mockResolvedValue({ value: true });
+    legacyPluginMock.remove.mockResolvedValue({ value: true });
+
+    const store = new NativeSecureCredentialStore();
+    await store.clearAllLocalSecrets();
+
+    expect(nativePluginMock.clearAll).toHaveBeenCalledTimes(1);
+    expect(legacyPluginMock.remove).toHaveBeenCalledWith({ key: 'miband_pulse_mi_credentials_v1' });
+    expect(legacyPluginMock.remove).toHaveBeenCalledWith({ key: 'miband_pulse_mi_device_id_v1' });
+    expect(await store.loadCredentials()).toBeNull();
+    expect(await store.getStableDeviceId()).toBeNull();
   });
 
   it('fails closed on native platforms when MiSecureStorage is unavailable instead of degrading to legacy plugin', async () => {
