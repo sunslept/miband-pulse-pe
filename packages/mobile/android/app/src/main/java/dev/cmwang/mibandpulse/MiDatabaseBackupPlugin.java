@@ -277,8 +277,10 @@ public class MiDatabaseBackupPlugin extends Plugin {
                     throw new IOException("Unable to clear a previous restore staging file");
                 }
                 if (source.isFile()) {
-                    decryptFile(source, staged);
+                    // Register the staging path before decryption so a failed GCM tag
+                    // check can still remove any partially written plaintext.
                     stagedFiles[i] = staged;
+                    decryptFile(source, staged);
                 }
             }
 
@@ -300,7 +302,17 @@ public class MiDatabaseBackupPlugin extends Plugin {
             }
             resolveValue(call, true, false);
         } catch (Exception error) {
-            call.reject("Database migration restore failed: " + error.getMessage(), error);
+            boolean stagingCleaned = true;
+            for (File staged : stagedFiles) {
+                if (staged != null && !deleteRecursively(staged)) {
+                    stagingCleaned = false;
+                }
+            }
+            String message = "Database migration restore failed: " + error.getMessage();
+            if (!stagingCleaned) {
+                message += " One or more temporary restore files could not be removed.";
+            }
+            call.reject(message, error);
         }
     }
 
