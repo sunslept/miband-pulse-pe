@@ -9,6 +9,7 @@ interface MiSecureStorageNativePlugin {
   get(options: { key: string }): Promise<{ value: string }>;
   set(options: { key: string; value: string }): Promise<{ value: boolean }>;
   remove(options: { key: string }): Promise<{ value: boolean }>;
+  clearAll(): Promise<{ value: boolean }>;
 }
 
 const MiSecureStorage = registerPlugin<MiSecureStorageNativePlugin>('MiSecureStorage');
@@ -32,6 +33,7 @@ export interface MobileCredentialStore {
   clearCredentials(): Promise<void>;
   getStableDeviceId(): Promise<string | null>;
   clearStableDeviceId(): Promise<void>;
+  clearAllLocalSecrets(): Promise<void>;
 }
 
 /**
@@ -311,6 +313,39 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
       this.cachedDeviceId = null;
     });
   }
+
+  /** Remove all local Xiaomi secrets and the Android Keystore key that wrapped them. */
+  async clearAllLocalSecrets(): Promise<void> {
+    return this.enqueueWrite(async () => {
+      if (this.useNativePlugin()) {
+        await MiSecureStorage.clearAll();
+        for (const key of [CREDENTIALS_KEY, DEVICE_ID_KEY]) {
+          try {
+            await SecureStoragePlugin.remove({ key });
+          } catch (error) {
+            if (!isNotFoundError(error)) throw error;
+          }
+          this.legacyMigrationChecked.add(key);
+        }
+      } else if (!this.isNative) {
+        try {
+          localStorage.removeItem(CREDENTIALS_KEY);
+          localStorage.removeItem(DEVICE_ID_KEY);
+        } catch {
+          throw new Error('Unable to erase browser credential storage.');
+        }
+      } else {
+        throw new Error(
+          'Secure credential storage plugin (MiSecureStorage) is unavailable; refusing incomplete local erasure.',
+        );
+      }
+
+      this.credVersion += 1;
+      this.deviceIdVersion += 1;
+      this.cachedCreds = null;
+      this.cachedDeviceId = null;
+    });
+  }
 }
 
 export class InMemoryCredentialStore implements MobileCredentialStore {
@@ -337,6 +372,11 @@ export class InMemoryCredentialStore implements MobileCredentialStore {
   }
 
   async clearStableDeviceId(): Promise<void> {
+    this.deviceId = null;
+  }
+
+  async clearAllLocalSecrets(): Promise<void> {
+    this.creds = null;
     this.deviceId = null;
   }
 }
