@@ -203,4 +203,31 @@ public class MiSecureStoragePlugin extends Plugin {
         ret.put("value", true);
         call.resolve(ret);
     }
+
+ 
+    /**
+     * Permanently removes all app credentials in this plugin and the AES wrapping key.
+     * Preferences are cleared and committed before deleting the Keystore alias, so a
+     * failed preference write never destroys the key needed to recover remaining entries.
+     */
+    @PluginMethod
+    public synchronized void clearAll(PluginCall call) {
+        boolean committed = getPrefs().edit().clear().commit();
+        if (!committed) {
+            call.reject("Failed to clear encrypted credential storage.", "STORAGE_ERROR");
+            return;
+        }
+        try {
+            KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
+            keyStore.load(null);
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS);
+            }
+            JSObject ret = new JSObject();
+            ret.put("value", true);
+            call.resolve(ret);
+        } catch (Exception error) {
+            call.reject("Failed to remove credential Keystore key.", "KEYSTORE_ERROR", error);
+        }
+    }
 }
