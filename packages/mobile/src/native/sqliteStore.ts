@@ -150,6 +150,7 @@ export interface MobileHealthStore extends AsyncPulseDataReader {
   updateWorkoutWeather(updates: readonly WorkoutWeatherUpdate[]): Promise<number>;
   pruneOldData(timeZone: string, retentionDays?: number): Promise<void>;
   clearHealthMetrics(): Promise<void>;
+  eraseAllLocalData(): Promise<void>;
 }
 
 /**
@@ -658,6 +659,39 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     await db.executeSet(statements, true);
   }
 
+  /**
+   * Erases the complete encrypted database and all database-key/recovery material.
+   * This is deliberately separate from clearHealthMetrics(), which preserves profile
+   * settings and the current Xiaomi account for an ordinary cache reset.
+   */
+  async eraseAllLocalData(): Promise<void> {
+    if (Capacitor.getPlatform() !== 'android') {
+      await this.clearHealthMetrics();
+      return;
+    }
+    if (!Capacitor.isPluginAvailable('MiDatabaseBackup')) {
+      throw new Error('Secure migration-backup cleanup is unavailable; local erasure was not started.');
+    }
+
+    // Drain/close every connection before removing the SQLite file.
+    await this.sqlite.closeAllConnections();
+
+    // The migration snapshot is an additional encrypted copy of health data. Remove it
+    // before deleting the live DB so no recovery copy remains after a successful erase.
+    await DatabaseMigrationBackup.deleteBackup();
+
+    const exists = (await this.sqlite.isDatabase(DB_NAME)).result;
+    if (exists) {
+      await CapacitorSQLite.deleteDatabase({ database: DB_NAME, readonly: false });
+    }
+
+    // Clear the SQLCipher passphrase only after the database file has been removed.
+    // If DB deletion fails, the secret is retained so any remaining DB is still readable.
+    await this.sqlite.clearEncryptionSecret();
+    this.db = null;
+    this.initPromise = null;
+  }
+
   async clearHealthMetrics(): Promise<void> {
     const db = await this.ensureDb();
     const statements: capSQLiteSet[] = [
@@ -1030,6 +1064,12 @@ export class InMemoryHealthStore implements MobileHealthStore {
     this.calories.clear();
     this.workouts.clear();
     this.syncStatus = { ...EMPTY_SYNC_STATUS };
+  }
+
+  async eraseAllLocalData(): Promise<void> {
+    await this.clearHealthMetrics();
+    this.profile = { ...DEFAULT_USER_PROFILE };
+    this.lastMiUserId = null;
   }
 
   async getHeartRateByDateRange(
