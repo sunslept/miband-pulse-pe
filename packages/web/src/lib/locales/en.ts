@@ -325,6 +325,7 @@ export const en: CopyDict = {
     'Clear all locally cached health records on this device? (Your Mi account stays signed in and can re-sync anytime.)',
   clearLocalCacheDone: 'Local health cache cleared.',
   eraseAllLocalDataBtn: 'Erase All Local Data',
+  eraseAllLocalDataHint: 'Permanently remove the local health database, recovery copy and Xiaomi sign-in details from this phone.',
   eraseAllLocalDataConfirm:
     'This permanently removes all health records and profile data on this device, your Xiaomi sign-in credentials and device identifier, the encrypted database and its recovery snapshot. It does not delete anything from your Xiaomi account or cloud. You will need to sign in again.',
   eraseAllLocalDataDone: 'All local health data, credentials and database secrets have been erased.',
