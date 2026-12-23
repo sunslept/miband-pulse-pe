@@ -120,6 +120,28 @@ describe('NativeSecureCredentialStore safety & TOCTOU guards', () => {
     expect(await store.getStableDeviceId()).toBeNull();
   });
 
+  it('blocks cached credential reuse when the full local erase is only partially completed', async () => {
+    nativePluginMock.set.mockResolvedValue({ value: true });
+    nativePluginMock.clearAll.mockResolvedValue({ value: true });
+    nativePluginMock.remove.mockResolvedValue({ value: true });
+    legacyPluginMock.remove.mockRejectedValue(new Error('simulated legacy-store cleanup failure'));
+
+    const store = new NativeSecureCredentialStore();
+    await store.saveCredentials({
+      userId: '4004',
+      ssecurity: 'old-security',
+      serviceToken: 'old-service',
+      passToken: 'old-pass',
+      deviceId: 'old-device',
+      region: 'sg',
+    });
+
+    await expect(store.clearAllLocalSecrets()).rejects.toThrow(/legacy-store cleanup failure/i);
+    expect(await store.loadCredentials()).toBeNull();
+    expect(await store.getStableDeviceId()).toBeNull();
+    expect(nativePluginMock.get).not.toHaveBeenCalled();
+  });
+
   it('fails closed on native platforms when MiSecureStorage is unavailable instead of degrading to legacy plugin', async () => {
     pluginState.available = false;
     const store = new NativeSecureCredentialStore();
