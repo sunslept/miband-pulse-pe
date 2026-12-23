@@ -92,7 +92,13 @@ public class MiHttpPlugin extends Plugin {
     }
 
     private static boolean isAllowedXiaomiUrl(HttpUrl url) {
-        if (url == null || !"https".equalsIgnoreCase(url.scheme())) {
+        if (
+            url == null ||
+            !"https".equalsIgnoreCase(url.scheme()) ||
+            url.port() != 443 ||
+            !url.encodedUsername().isEmpty() ||
+            !url.encodedPassword().isEmpty()
+        ) {
             return false;
         }
         String host = url.host().toLowerCase(Locale.ROOT);
