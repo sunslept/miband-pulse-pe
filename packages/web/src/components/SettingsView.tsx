@@ -281,6 +281,7 @@ export function SettingsView({
           syncBusy={syncBusy}
           bgSyncing={bgSyncing}
           onCleared={() => refresh()}
+          onErased={() => window.location.reload()}
         />
       ) : !IS_MOBILE_BUILD && !IS_DEMO_MODE ? (
         <ShortcutsTokenCard
