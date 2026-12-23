@@ -31,9 +31,11 @@ if ! adb shell "command -v sqlite3" >/dev/null 2>&1; then
 fi
 APP_DB_PATH="/data/user/0/${APP_ID}/databases/miband_pulseSQLite.db"
 adb shell run-as "${APP_ID}" mkdir -p databases
-adb shell run-as "${APP_ID}" sqlite3 "${APP_DB_PATH}" \
-  "CREATE TABLE privacy_migration_fixture (id INTEGER PRIMARY KEY, marker TEXT NOT NULL); INSERT INTO privacy_migration_fixture(marker) VALUES ('migration-preserved');"
-FIXTURE_MARKER="$(adb shell run-as "${APP_ID}" sqlite3 "${APP_DB_PATH}" "SELECT marker FROM privacy_migration_fixture WHERE id=1;" | tr -d '\r\n')"
+# Pass one quoted command string so Android's /system/bin/sh receives the SQL as a
+# single-quoted argument; otherwise adb may strip the local double quotes and expose
+# SQL parentheses to the remote shell parser.
+adb shell "run-as '${APP_ID}' sqlite3 '${APP_DB_PATH}' 'CREATE TABLE privacy_migration_fixture (id INTEGER PRIMARY KEY, marker TEXT NOT NULL); INSERT INTO privacy_migration_fixture(marker) VALUES (\'migration-preserved\');'"
+FIXTURE_MARKER="$(adb shell "run-as '${APP_ID}' sqlite3 '${APP_DB_PATH}' 'SELECT marker FROM privacy_migration_fixture WHERE id=1;'" | tr -d '\r\n')"
 if [ "${FIXTURE_MARKER}" != "migration-preserved" ]; then
   echo "::error::Could not create the plaintext SQLCipher migration fixture."
   exit 1
