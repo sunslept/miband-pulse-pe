@@ -259,7 +259,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
           // Cleanup failure must not roll back a valid encrypted database.
           // The remaining encrypted snapshot is harmless and will be checked again next launch.
           await DatabaseMigrationBackup.deleteBackup().catch((error) => {
-            console.warn('[MiBand Pulse Privacy] Verified migration snapshot cleanup deferred:', error);
+            console.warn('[MiBand Pulse Privacy] Verified migration snapshot cleanup deferred.');
           });
           return;
         }
@@ -345,7 +345,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       // A backup deletion failure is harmless: next startup re-verifies the encrypted
       // DB before retrying cleanup. Never discard it before successful verification.
       await DatabaseMigrationBackup.deleteBackup().catch((error) => {
-        console.warn('[MiBand Pulse Privacy] Verified database backup cleanup deferred:', error);
+        console.warn('[MiBand Pulse Privacy] Verified database backup cleanup deferred.');
       });
     } catch (error) {
       await this.sqlite.closeAllConnections().catch(() => undefined);
@@ -394,17 +394,17 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     try {
       await conn.query('PRAGMA journal_mode = WAL;', []);
     } catch (err) {
-      console.warn('[MiBand Pulse Mobile] Failed to enable WAL journal mode:', err);
+      console.warn('[MiBand Pulse Mobile] Failed to enable WAL journal mode.');
     }
     try {
       await conn.query('PRAGMA busy_timeout = 5000;', []);
     } catch (err) {
-      console.warn('[MiBand Pulse Mobile] Failed to set busy_timeout:', err);
+      console.warn('[MiBand Pulse Mobile] Failed to set busy_timeout.');
     }
     try {
       await conn.execute('PRAGMA synchronous = NORMAL;', false);
     } catch (err) {
-      console.warn('[MiBand Pulse Mobile] Failed to set synchronous = NORMAL:', err);
+      console.warn('[MiBand Pulse Mobile] Failed to set synchronous = NORMAL.');
     }
 
     // Fast-path cold boot: skip DDL statements when schema_version is already current.
