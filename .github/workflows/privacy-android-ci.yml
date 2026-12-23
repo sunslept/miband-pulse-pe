@@ -12,6 +12,10 @@ on:
       - "package-lock.json"
       - "scripts/sync-version.mjs"
       - "scripts/android-smoke-test.sh"
+      - "scripts/obtainium-links.test.mjs"
+      - "README.md"
+      - "README.zh-CN.md"
+      - "README.zh-TW.md"
   workflow_dispatch:
 
 permissions:
