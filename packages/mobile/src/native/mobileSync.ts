@@ -170,6 +170,15 @@ export class MobileSyncManager {
     this.notify();
   }
 
+  /** Reset volatile sync state after the backing database and credentials were erased. */
+  resetAfterLocalErase(): void {
+    this.cancelPending();
+    this.cachedHasCreds = false;
+    this.cachedAuthExpired = false;
+    this.syncCacheFromStatus({ ...EMPTY_SYNC_STATUS });
+    this.notify();
+  }
+
   /**
    * Resets the incremental sync cursor (e.g. after switching Xiaomi regional shards)
    * without erasing cached local history.
