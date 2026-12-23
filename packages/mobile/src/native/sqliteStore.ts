@@ -258,7 +258,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
         if (encryptedDatabaseVerified) {
           // Cleanup failure must not roll back a valid encrypted database.
           // The remaining encrypted snapshot is harmless and will be checked again next launch.
-          await DatabaseMigrationBackup.deleteBackup().catch((error) => {
+          await DatabaseMigrationBackup.deleteBackup().catch(() => {
             console.warn('[MiBand Pulse Privacy] Verified migration snapshot cleanup deferred.');
           });
           return;
