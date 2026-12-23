@@ -673,8 +673,11 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       throw new Error('Secure migration-backup cleanup is unavailable; local erasure was not started.');
     }
 
-    // Drain/close every connection before removing the SQLite file.
+    // Drain/close every connection before removing the SQLite file. Drop JS references
+    // immediately so a later deletion failure can safely reopen the still-encrypted DB.
     await this.sqlite.closeAllConnections();
+    this.db = null;
+    this.initPromise = null;
 
     // The migration snapshot is an additional encrypted copy of health data. Remove it
     // before deleting the live DB so no recovery copy remains after a successful erase.
