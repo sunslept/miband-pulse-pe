@@ -52,6 +52,8 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
   private loadDeviceIdInFlight: Promise<string | null> | null = null;
   private writeChain: Promise<unknown> = Promise.resolve();
   private readonly legacyMigrationChecked = new Set<string>();
+  /** Fail closed in-memory after a partial wipe until a new credential set is saved. */
+  private blockReadsAfterErasureFailure = false;
 
   private enqueueWrite<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.writeChain.then(fn, fn);
@@ -75,6 +77,9 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
     | { status: 'stale' }
     | { status: 'error' }
   > {
+    if (this.isNative && this.blockReadsAfterErasureFailure) {
+      return { status: 'error' };
+    }
     if (!this.isNative) {
       try {
         const val = localStorage.getItem(key);
@@ -261,9 +266,15 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
         this.deviceIdVersion += 1;
         this.cachedDeviceId = creds.deviceId;
       }
+      if (this.blockReadsAfterErasureFailure && (!persistDeviceId || !creds.deviceId)) {
+        await this.removeItem(DEVICE_ID_KEY);
+        this.deviceIdVersion += 1;
+        this.cachedDeviceId = null;
+      }
       await this.setItem(CREDENTIALS_KEY, JSON.stringify(creds));
       this.credVersion += 1;
       this.cachedCreds = { ...creds };
+      this.blockReadsAfterErasureFailure = false;
     });
   }
 
@@ -317,6 +328,14 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
   /** Remove all local Xiaomi secrets and the Android Keystore key that wrapped them. */
   async clearAllLocalSecrets(): Promise<void> {
     return this.enqueueWrite(async () => {
+      // Invalidate volatile data before touching disk. If any storage operation fails,
+      // the existing Xiaomi credentials must not remain usable from this process.
+      this.blockReadsAfterErasureFailure = this.isNative;
+      this.credVersion += 1;
+      this.deviceIdVersion += 1;
+      this.cachedCreds = null;
+      this.cachedDeviceId = null;
+
       if (this.useNativePlugin()) {
         await MiSecureStorage.clearAll();
         for (const key of [CREDENTIALS_KEY, DEVICE_ID_KEY]) {
@@ -340,10 +359,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
         );
       }
 
-      this.credVersion += 1;
-      this.deviceIdVersion += 1;
-      this.cachedCreds = null;
-      this.cachedDeviceId = null;
+      this.blockReadsAfterErasureFailure = false;
     });
   }
 }
