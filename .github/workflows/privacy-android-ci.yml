@@ -89,12 +89,7 @@ jobs:
             echo "::error::Decoded Android release keystore is empty."
             exit 1
           fi
-          {
-            echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}"
-            echo "ANDROID_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
-            echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
-            echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
-          } >> "${GITHUB_ENV}"
+          echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "${GITHUB_ENV}"
           echo "enabled=true" >> "${GITHUB_OUTPUT}"
 
       - name: Install locked Node dependencies
@@ -148,6 +143,10 @@ jobs:
       - name: Assemble persistent-key signed Android release APK
         if: steps.signing.outputs.enabled == 'true'
         working-directory: packages/mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./gradlew --no-daemon assembleRelease
           test -s app/build/outputs/apk/release/app-release.apk
