@@ -63,6 +63,7 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Prepare optional persistent Android release signing
+        id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -72,6 +73,7 @@ jobs:
         run: |
           if [ -z "${ANDROID_KEYSTORE_BASE64}" ]; then
             echo "No persistent Android release keystore configured; debug APK will still be built."
+            echo "enabled=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
           for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
@@ -93,6 +95,7 @@ jobs:
             echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
             echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
           } >> "${GITHUB_ENV}"
+          echo "enabled=true" >> "${GITHUB_OUTPUT}"
 
       - name: Install locked Node dependencies
         run: npm ci
@@ -143,14 +146,14 @@ jobs:
             bash scripts/android-smoke-test.sh release-apk/app-debug.apk
 
       - name: Assemble persistent-key signed Android release APK
-        if: env.ANDROID_KEYSTORE_PATH != ''
+        if: steps.signing.outputs.enabled == 'true'
         working-directory: packages/mobile/android
         run: |
           ./gradlew --no-daemon assembleRelease
           test -s app/build/outputs/apk/release/app-release.apk
 
       - name: Upload signed Android release APK
-        if: env.ANDROID_KEYSTORE_PATH != ''
+        if: steps.signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: miband-pulse-pe-android-release-signed
