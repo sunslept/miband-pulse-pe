@@ -47,7 +47,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-cleanup: true
+          cache-cleanup: on-success
 
       - name: Accept Android SDK licenses and install SDK 36
         run: |
