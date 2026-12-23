@@ -46,4 +46,6 @@ export interface LocalApiAdapter {
   getSyncState?(): MobileSyncState;
   getAppVersion?(): Promise<string>;
   clearLocalData?(): Promise<void>;
+  /** Permanently erases all app-owned local health data, credentials and database secrets. */
+  eraseAllLocalData?(): Promise<void>;
 }
