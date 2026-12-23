@@ -59,6 +59,24 @@ cd packages/mobile/android
 packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### 持久 Release 签名（可选）
+
+GitHub Actions 也可以生成正式签名的 Release APK，但需要你自己创建并长期保管 Android 签名密钥。**只创建一次，妥善离线备份，切勿把 keystore 提交到 Git：**
+
+```powershell
+keytool -genkeypair -v -keystore miband-pulse-pe-release.jks -alias miband-pulse-pe -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\miband-pulse-pe-release.jks")) | Set-Clipboard
+```
+
+在仓库的 **Settings → Secrets and variables → Actions** 中添加以下四个 Repository secrets：
+
+- `ANDROID_KEYSTORE_BASE64`：上面复制的 Base64 内容。
+- `ANDROID_KEYSTORE_PASSWORD`：keystore 密码。
+- `ANDROID_KEY_ALIAS`：`miband-pulse-pe`（或你创建时使用的别名）。
+- `ANDROID_KEY_PASSWORD`：密钥密码。
+
+配置完成后，CI 才会额外构建并上传 `miband-pulse-pe-android-release-signed`。今后每次发布都必须使用**同一份 keystore 和 alias**；丢失或更换密钥后，已安装的正式签名版本将无法原位升级。未配置这些 Secrets 时，CI 只会生成用于测试的 Debug APK，不是长期发布包。
+
 `privacy/android` 分支的 GitHub Actions 会运行单元测试、构建 Android APK、检查统计传输标识是否进入安装包，并在 Android 模拟器中注入旧版明文 SQLite 测试数据库，启动应用后验证数据库已不再是明文 SQLite 文件。
 
 [查看 Android CI 和构建产物](https://github.com/sunslept/miband-pulse-pe/actions)
