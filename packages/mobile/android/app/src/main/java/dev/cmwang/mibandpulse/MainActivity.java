@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MiHttpPlugin.class);
         registerPlugin(MiSecureStoragePlugin.class);
         registerPlugin(MiDatabaseBackupPlugin.class);
+        registerPlugin(MiAccountPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -85,6 +85,8 @@ export function MiAccountCard({
   const [activeSyncDays, setActiveSyncDays] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [autoFilledAccount, setAutoFilledAccount] = useState<string | null>(null);
+  const detectedAccountFetchedRef = useRef(false);
   const prevUserIdRef = useRef<string | null>(userId);
   const mountedRef = useRef(true);
   const apiRef = useRef(api);
@@ -112,8 +114,30 @@ export function MiAccountCard({
       setOtpCode('');
       setOtpSendCaptcha('');
       setConfirmDisconnectMi(false);
+      setAutoFilledAccount(null);
+      detectedAccountFetchedRef.current = false;
     }
   }, [api, userId]);
+
+  // Auto-fill the login form with the Mi account already signed in on this phone
+  // (Android system account shared by Mi Fitness and other Xiaomi apps).
+  useEffect(() => {
+    if (userId || detectedAccountFetchedRef.current) return;
+    detectedAccountFetchedRef.current = true;
+    const activeApi = apiRef.current;
+    void (async () => {
+      try {
+        const res = await activeApi.getDetectedMiAccount();
+        const detected = typeof res?.userId === 'string' ? res.userId.trim() : '';
+        if (!detected) return;
+        if (!mountedRef.current || apiRef.current !== activeApi) return;
+        setAutoFilledAccount(detected);
+        setEmail((prev) => (prev.trim() === '' ? detected : prev));
+      } catch {
+        // Web/server/demo builds expose no system account; silently skip auto-fill.
+      }
+    })();
+  }, [userId]);
 
   useEffect(() => {
     onSyncBusyChange?.(syncBusy);
@@ -558,6 +582,11 @@ export function MiAccountCard({
               autoComplete="username"
               className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
             />
+            {autoFilledAccount && email.trim() === autoFilledAccount && (
+              <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                {t.miAccountAutoFilled}
+              </p>
+            )}
           </div>
           <div>
             <label

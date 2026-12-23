@@ -82,6 +82,7 @@ export const zhCN: CopyDict = {
   cancel: '取消',
   emailLabel: '小米账号（邮箱 / 手机号 / ID）',
   miPasswordLabel: '小米密码',
+  miAccountAutoFilled: '已自动填入本手机上已登录的小米账号。',
   captchaLabel: '图形验证码',
   disconnectMi: '断开小米账号连接',
   disconnectMiConfirm: '确定要断开小米账号连接吗？（本地已同步的健康记录会保留，但将停止自动同步）',

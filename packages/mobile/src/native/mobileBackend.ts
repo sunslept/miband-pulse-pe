@@ -21,6 +21,7 @@ import {
   UserProfileSettings,
   verifyEmailOtp,
 } from '@miband-pulse/core';
+import { getSignedInMiAccount } from './miAccount';
 import type { MobileCredentialStore } from './secureCredentials';
 import type { MobileHealthStore } from './sqliteStore';
 import { MobileSyncManager } from './mobileSync';
@@ -168,6 +169,13 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       const nowSec = Math.floor(Date.now() / 1000);
       const today = formatDateInTz(nowSec, timeZone);
       const hourBucket = getLocalHourInTz(nowSec, timeZone);
+
+      // Mi account already signed in on the phone (MIUI/HyperOS system account shared by
+      // Mi Fitness and other Xiaomi apps); used by the login screen to auto-fill the id.
+      if (method === 'GET' && path === '/api/mi/detected-account') {
+        const userId = platform === 'android' ? await getSignedInMiAccount() : null;
+        return { ok: true, userId } as T;
+      }
 
       const completeMobileMiLogin = async (creds: MiCredentials) => {
         const region = await discoverRegion(creds, transport);

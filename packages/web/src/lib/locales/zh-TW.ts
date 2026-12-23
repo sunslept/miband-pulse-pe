@@ -80,6 +80,7 @@ export const zhTW = {
   cancel: '取消',
   emailLabel: '小米帳號（Email / 手機 / ID）',
   miPasswordLabel: '小米密碼',
+  miAccountAutoFilled: '已自動填入本手機上已登入的小米帳號。',
   captchaLabel: '圖形驗證碼',
   disconnectMi: '中斷小米帳號連結',
   disconnectMiConfirm: '確定要中斷小米帳號連結嗎？（本機已同步的健康紀錄會保留，但將停止自動同步）',

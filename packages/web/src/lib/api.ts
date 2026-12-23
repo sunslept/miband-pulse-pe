@@ -173,6 +173,15 @@ export class PulseApiClient {
     });
   }
 
+  /**
+   * Returns the Mi account already signed in on the device (Android system account
+   * shared by Mi Fitness and other Xiaomi apps) so the login form can auto-fill it.
+   * Resolves with userId null on web/server builds or when no system account exists.
+   */
+  getDetectedMiAccount(): Promise<{ ok: boolean; userId?: string | null }> {
+    return this.request('/api/mi/detected-account');
+  }
+
   loginMiPassword(payload: {
     email?: string;
     password?: string;

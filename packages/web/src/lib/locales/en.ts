@@ -84,6 +84,7 @@ export const en: CopyDict = {
   cancel: 'Cancel',
   emailLabel: 'Mi Account (Email / Phone / ID)',
   miPasswordLabel: 'Mi Password',
+  miAccountAutoFilled: 'Auto-filled from the Xiaomi account signed in on this phone.',
   captchaLabel: 'Captcha Code',
   disconnectMi: 'Disconnect Account',
   disconnectMiConfirm: 'Disconnect your Mi Fitness account? Locally synced history stays on device, but automatic sync will pause.',
