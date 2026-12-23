@@ -130,8 +130,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       await syncManager.clearLocalData();
       const results = await Promise.allSettled([
         store.eraseAllLocalData(),
-        credentials.clearCredentials(),
-        credentials.clearStableDeviceId(),
+        credentials.clearAllLocalSecrets(),
       ]);
       syncManager.resetAfterLocalErase();
 
