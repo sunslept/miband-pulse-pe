@@ -62,6 +62,38 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Prepare optional persistent Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -z "${ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "No persistent Android release keystore configured; debug APK will still be built."
+            exit 0
+          fi
+          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required Actions secret: ${name}"
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="${RUNNER_TEMP}/miband-pulse-pe-release.jks"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+          chmod 600 "${KEYSTORE_PATH}"
+          if [ ! -s "${KEYSTORE_PATH}" ]; then
+            echo "::error::Decoded Android release keystore is empty."
+            exit 1
+          fi
+          {
+            echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}"
+            echo "ANDROID_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
+            echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
+            echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
+          } >> "${GITHUB_ENV}"
+
       - name: Install locked Node dependencies
         run: npm ci
 
@@ -109,6 +141,22 @@ jobs:
             mkdir -p release-apk
             cp packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk release-apk/app-debug.apk
             bash scripts/android-smoke-test.sh release-apk/app-debug.apk
+
+      - name: Assemble persistent-key signed Android release APK
+        if: env.ANDROID_KEYSTORE_PATH != ''
+        working-directory: packages/mobile/android
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload signed Android release APK
+        if: env.ANDROID_KEYSTORE_PATH != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: miband-pulse-pe-android-release-signed
+          path: packages/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v7
