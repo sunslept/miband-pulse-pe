@@ -90,7 +90,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
         return value != null ? { status: 'ok', value } : { status: 'not_found' };
       } catch (err) {
         if (!isNotFoundError(err)) {
-          console.error(`[MiSecureStorage] Read failed for ${key}:`, err);
+          console.error('[MiSecureStorage] Native credential read failed.');
           return { status: 'error' };
         }
       }
@@ -113,7 +113,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
                 }
               } catch (checkErr) {
                 if (!isNotFoundError(checkErr)) {
-                  console.error(`[MiSecureStorage] Migration recheck failed for ${key}:`, checkErr);
+                  console.error('[MiSecureStorage] Legacy credential migration recheck failed.');
                   return { status: 'error' as const };
                 }
               }
@@ -128,7 +128,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
           if (isNotFoundError(err)) {
             this.legacyMigrationChecked.add(key);
           } else {
-            console.error(`[MiSecureStorage] Legacy migration failed for ${key}:`, err);
+            console.error('[MiSecureStorage] Legacy credential migration failed.');
             return { status: 'error' };
           }
         }
@@ -138,7 +138,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
 
     // Fail closed on native platforms: never silently degrade to legacy SecureStoragePlugin
     // (which falls back to plaintext Base64 on Android Keystore errors and backs up items on iOS).
-    console.error(`[MiSecureStorage] Native plugin unavailable; refusing insecure read for ${key}.`);
+    console.error('[MiSecureStorage] Native secure storage unavailable; refusing insecure read.');
     return { status: 'error' };
   }
 
