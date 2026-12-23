@@ -349,7 +349,7 @@ export class MobileSyncManager {
         } catch (err) {
           if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
           this.notify();
-          console.error('[MiBand Pulse Mobile] Quick initial sync failed:', (err as Error).message);
+          console.error('[MiBand Pulse Mobile] Quick initial sync failed.');
           return;
         }
 
@@ -369,7 +369,7 @@ export class MobileSyncManager {
         try {
           await this.syncNow(60, 'backfill');
         } catch (err) {
-          console.error('[MiBand Pulse Mobile] 60-day background backfill failed:', (err as Error).message);
+          console.error('[MiBand Pulse Mobile] 60-day background backfill failed.');
         }
       } finally {
         if (this.initialSyncGen === expectedGen) {
